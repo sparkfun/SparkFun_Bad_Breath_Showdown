@@ -1,0 +1,14 @@
+# Python / IDE files
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+
+# OS files
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# Arduino build output
+build/
