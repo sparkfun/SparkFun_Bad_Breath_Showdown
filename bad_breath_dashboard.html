@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bad Breath Showdown</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#14161b; --panel:#1d2027; --line:#2c303a; --ink:#eef0f4; --ink2:#a8aebb; --muted:#6f7684;
+    --s1:#5b8def;  /* live / this round */
+    --s2:#e8913a;  /* leader */
+    --good:#3fb27f; --warn:#e3b341; --bad:#e5534b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;height:100vh;display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line)}
+  header h1{font-size:20px;margin:0 auto 0 0;letter-spacing:.3px}
+  button{background:#2a2e38;color:var(--ink);border:1px solid #3a3f4b;border-radius:8px;padding:7px 14px;font:inherit;cursor:pointer}
+  button:hover{background:#343947}
+  button.primary{background:var(--s1);border-color:var(--s1);color:#fff;font-weight:600}
+  button:disabled{opacity:.4;cursor:default}
+  .pill{display:flex;align-items:center;gap:6px;color:var(--ink2);font-size:13px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+  main{flex:1;display:grid;grid-template-columns:1fr 340px;gap:14px;padding:14px 18px;min-height:0}
+  .col{display:flex;flex-direction:column;gap:14px;min-height:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative}
+  .card h2{font-size:13px;font-weight:600;color:var(--ink2);margin:0 0 6px;text-transform:uppercase;letter-spacing:.6px}
+  #stage{display:flex;align-items:center;gap:20px;min-height:150px}
+  #bigmsg{font-size:52px;font-weight:800;line-height:1.05}
+  #submsg{color:var(--ink2);font-size:18px;margin-top:4px}
+  #stageRight{margin-left:auto;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  input[type=text]{background:#12141a;border:1px solid #3a3f4b;color:var(--ink);border-radius:8px;padding:9px 12px;font:inherit;font-size:18px;width:240px}
+  .chartwrap{flex:1;min-height:0;display:flex;flex-direction:column}
+  canvas{width:100%;flex:1;min-height:0;display:block}
+  .legend{display:flex;gap:14px;font-size:13px;color:var(--ink2)}
+  .sw{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  .tip{position:absolute;pointer-events:none;background:#0d0f13;border:1px solid #3a3f4b;border-radius:6px;padding:4px 8px;font-size:12px;color:var(--ink);display:none;white-space:nowrap}
+  #board{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+  #board li{display:grid;grid-template-columns:30px 1fr auto;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line);align-items:center;cursor:pointer}
+  #board li:hover{background:#242833}
+  #board li.sel{background:#262b38}
+  #board .rk{color:var(--muted);font-weight:700}
+  #board li:first-child .rk{color:var(--s2)}
+  #board .sc{font-variant-numeric:tabular-nums;font-weight:700}
+  #board .nm small{color:var(--muted);display:block;font-size:12px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  details{color:var(--ink2);font-size:13px}
+  details label{display:flex;justify-content:space-between;gap:8px;margin:6px 0}
+  details input{width:70px;background:#12141a;border:1px solid #3a3f4b;color:var(--ink);border-radius:6px;padding:3px 6px}
+  .meter{height:10px;border-radius:5px;background:#2a2e38;overflow:hidden;width:240px}
+  .meter>div{height:100%;width:0;background:var(--s1);transition:width .2s}
+</style>
+</head>
+<body>
+<header>
+  <h1>🦨 Bad Breath Showdown <small style="font-size:12px;color:var(--muted);font-weight:400">v4</small></h1>
+  <span class="pill"><span class="dot" id="dot"></span><span id="conn">Not connected</span></span>
+  <span class="pill">Reading: <b id="live" style="color:var(--ink);font-variant-numeric:tabular-nums">–</b></span>
+  <button id="btnConnect" class="primary">Connect sensor</button>
+  <button id="btnDemo">Demo mode</button>
+</header>
+
+<main>
+  <div class="col">
+    <div class="card" id="stage">
+      <div>
+        <div id="bigmsg">Connect the sensor</div>
+        <div id="submsg">Chrome or Edge, USB cable to the board</div>
+      </div>
+      <div id="stageRight">
+        <input type="text" id="player" placeholder="Next contestant's name" autocomplete="off">
+        <div class="meter" title="Measured rise vs. current record"><div id="meterFill"></div></div>
+        <div class="row">
+          <button id="btnStart" class="primary" disabled>Start round (space)</button>
+          <button id="btnSkip" style="display:none">Skip cool-down</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card chartwrap" style="flex:3">
+      <h2>Live sensor (last 60 s)</h2>
+      <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Sensor reading</span><span><span class="sw" style="background:var(--ink2);height:0;border-top:2px dashed var(--ink2)"></span>Room baseline</span></div>
+      <canvas id="liveChart"></canvas>
+      <div class="tip" id="liveTip"></div>
+    </div>
+
+    <div class="card chartwrap" style="flex:2">
+      <h2 id="replayTitle">Round replay</h2>
+      <div class="legend" id="replayLegend"></div>
+      <canvas id="replayChart"></canvas>
+      <div class="tip" id="replayTip"></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <h2>Leaderboard — stinkiest wins</h2>
+      <ol id="board"></ol>
+      <div class="row" style="margin-top:10px">
+        <button id="btnCsv">Export CSV</button>
+        <button id="btnUndo">Delete selected</button>
+        <button id="btnClear">Clear all</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Board messages</h2>
+      <pre id="log" style="margin:0;max-height:120px;overflow:auto;font-size:12px;color:var(--ink2);white-space:pre-wrap">Nothing yet</pre>
+    </div>
+    <div class="card">
+      <details>
+        <summary>Settings</summary>
+        <label>Countdown (s)<input type="number" id="setCount" value="3" min="1" max="10"></label>
+        <label>Blow window (s)<input type="number" id="setBlow" value="4" min="3" max="20"></label>
+        <label>Keep measuring after blow (s)<input type="number" id="setSettle" value="5" min="0" max="30"></label>
+        <label>Ready when back within (counts)<input type="number" id="setCool" value="8" min="1" max="200"></label>
+        <label>Max cool-down (s)<input type="number" id="setCoolMax" value="90" min="10" max="600"></label>
+        <p style="margin:6px 0 0">Score = how far the highest reading during the blow + settle window rose above the room level (captured during the countdown), as a percentage of that room level. Example: room 400, peak 520 → +30%. The sensor needs a few minutes of power to warm up and settle before the first round.</p>
+      </details>
+    </div>
+  </div>
+</main>
+
+<script>
+// ---------- state ----------
+const HIST_S = 60, HZ = 10;
+let hist = [];               // {t, v}
+let baseline = null;         // room baseline (from countdown)
+let state = 'idle';          // idle | ready | countdown | blow | settle | result | cooldown
+let stateT0 = 0;
+let round = null;            // {name, base, trace:[{t,v}], peak}
+let selected = null;         // leaderboard entry id shown in replay
+let board = load();
+let source = null;           // 'serial' | 'demo'
+let lastRound = null;
+
+const $ = id => document.getElementById(id);
+const cfg = () => ({count:+$('setCount').value, blow:+$('setBlow').value, settle:+$('setSettle').value,
+                    cool:+$('setCool').value, coolMax:+$('setCoolMax').value});
+
+function round1(x){ return Math.round(x * 10) / 10; }
+function pctRise(rise, base){ return 100 * rise / Math.max(1, base); }   // % above room level
+function fmtScore(s){ return '+' + (+s).toFixed(1) + '%'; }
+function load(){
+  let b; try{ b = JSON.parse(localStorage.getItem('bbBoard')||'[]'); }catch(e){ return []; }
+  // older entries stored the score in raw counts: convert them to % of their room level
+  b.forEach(e => { if (e.unit !== 'pct') {
+    e.peakRaw = e.base + e.score;
+    e.score = e.base > 0 ? round1(pctRise(e.score, e.base)) : 0;
+    e.trace = (e.trace || []).map(([t, v]) => [t, e.base > 0 ? round1(pctRise(v, e.base)) : 0]);
+    e.unit = 'pct';
+  }});
+  return b.sort((x, y) => y.score - x.score);
+}
+function save(){ try{ localStorage.setItem('bbBoard', JSON.stringify(board)); }catch(e){} }
+
+// ---------- data in ----------
+function onSample(v){
+  const t = performance.now()/1000;
+  hist.push({t, v});
+  while (hist.length && t - hist[0].t > HIST_S) hist.shift();
+  $('live').textContent = v.toFixed(0);
+  if (round && (state==='blow' || state==='settle')) {
+    const rt = t - round.t0;
+    round.trace.push({t: rt, v: pctRise(v - round.base, round.base)});
+    round.peak = Math.max(round.peak, v - round.base);
+    meter(pctRise(round.peak, round.base));
+  }
+  if (state==='countdown') round.baseSamples.push(v);
+}
+let logLines = [];
+function log(line){
+  logLines.push(new Date().toLocaleTimeString() + '  ' + line);
+  logLines = logLines.slice(-40);
+  const el = $('log'); el.textContent = logLines.join('\n'); el.scrollTop = el.scrollHeight;
+}
+function onLine(line){
+  line = line.trim();
+  if (!line) return;
+  if (line.startsWith('D,')) { const v = parseFloat(line.slice(2)); if (isFinite(v)) onSample(v); else log(line); }
+  else if (line === 'B') startRound();
+  else { log(line); if (line.startsWith('E,')) setConn(line.slice(2), line.includes('ready') ? 'good' : 'warn'); }
+}
+const hasData = () => hist.length && performance.now()/1000 - hist.at(-1).t < 2;
+
+// ---------- Web Serial ----------
+$('btnConnect').onclick = async () => {
+  log('Page version 4 — connect clicked');
+  if (!('serial' in navigator)) {
+    log('This browser/window has no Web Serial. Open the HTML file directly in Chrome or Edge (not a preview pane).');
+    alertMsg('Web Serial not available here — open this file in Chrome or Edge.'); return;
+  }
+  let port;
+  try { port = await navigator.serial.requestPort(); }
+  catch (e) { log('No port chosen: ' + e.message); return; }
+  const info = port.getInfo();
+  const vid = (info.usbVendorId ?? 0).toString(16).padStart(4,'0'), pid = (info.usbProductId ?? 0).toString(16).padStart(4,'0');
+  log(vid === '0000' ? 'Port picked is not a USB device — probably not your board. Pick another port.' : `Port picked: USB device ${vid}:${pid}`);
+  try { await port.open({ baudRate: 115200 }); }
+  catch (e) { log('Could not open port: ' + e.message + ' — is another program (like an IDE serial monitor) still using it?'); setConn('Port busy', 'bad'); return; }
+  log('Port open at 115200');
+  // Reset the board through the USB-serial RTS line, the way upload tools do. Boards that don't use RTS for reset just ignore this.
+  try {
+    await port.setSignals({ dataTerminalReady:false, requestToSend:true });
+    await new Promise(r => setTimeout(r, 150));
+    await port.setSignals({ dataTerminalReady:false, requestToSend:false });
+    log('Reset board — waiting for it to boot…');
+  } catch (e) { log('Could not reset board: ' + e.message); }
+  source = 'serial'; stopDemo();
+  setConn('Connected', 'good'); toIdle();
+  let bytes = 0;
+  const sig = async (dtr, rts, why) => {
+    if (bytes) return;
+    try { await port.setSignals({ dataTerminalReady: dtr, requestToSend: rts }); log(`${why} (DTR ${dtr?'on':'off'}, RTS ${rts?'on':'off'})`); }
+    catch (e) { log('Could not set signals: ' + e.message); }
+  };
+  // If nothing arrives, the board may be stuck in reset by the USB chip's DTR/RTS lines. Try the other states.
+  setTimeout(() => sig(true, true, 'No data yet — trying other reset-line setting'), 2500);
+  setTimeout(() => sig(true, false, 'Still nothing — trying another setting'), 5000);
+  setTimeout(async () => {
+    if (bytes) return;
+    await sig(false, false, 'Back to default');
+    try { const w = port.writable.getWriter(); await w.write(new Uint8Array([3, 3, 4])); w.releaseLock(); log('Sent a restart command (in case the board is waiting at a command prompt)'); } catch(e){ log('Could not send restart command: ' + e.message); }
+  }, 7500);
+  setTimeout(() => { if (!bytes) log('Still 0 bytes after 10 s. Unplug USB, plug back in, reload page, connect again. If still nothing, close this page and check the board in your IDE\'s serial monitor.'); }, 10000);
+  try {
+    const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (!bytes && value) log('Receiving data from board: ' + JSON.stringify(value.slice(0, 60)));
+      bytes += value.length; buf += value;
+      let i; while ((i = buf.search(/\r?\n|\r/)) >= 0) { onLine(buf.slice(0,i)); buf = buf.slice(i + (buf[i]==='\r' && buf[i+1]==='\n' ? 2 : 1)); }
+      if (buf.length > 200) { onLine(buf); buf = ''; }   // show partial output like a command prompt
+      else if (buf.startsWith('>>>')) { log('Board is waiting at a command prompt instead of running its program'); buf = ''; }
+    }
+  } catch (e) { log('Serial read stopped: ' + e.message); setConn('Disconnected: ' + e.message, 'bad'); }
+};
+function setConn(txt, kind){ $('conn').textContent = txt; $('dot').style.background = kind ? `var(--${kind})` : 'var(--muted)'; }
+function alertMsg(m){ $('bigmsg').textContent = 'Hmm…'; $('submsg').textContent = m; }
+
+// ---------- demo mode (no hardware) ----------
+let demoTimer = null, demoPulse = 0, demoAmp = 0;
+$('btnDemo').onclick = () => {
+  if (demoTimer) { stopDemo(); setConn('Not connected'); return; }
+  source = 'demo'; setConn('Demo mode (fake data)', 'warn'); $('btnDemo').textContent = 'Stop demo';
+  let level = 0;
+  demoTimer = setInterval(() => {
+    if (state === 'blow' && demoPulse === 0) { demoPulse = 1; demoAmp = 40 + Math.random()*260; }
+    const target = demoPulse ? demoAmp : 0;
+    level += (target - level) * (demoPulse ? 0.12 : 0.04);
+    if (state !== 'blow' && state !== 'settle') demoPulse = 0;
+    onSample(185 + level + (Math.random()-0.5)*3);
+  }, 1000/HZ);
+  toIdle();
+};
+function stopDemo(){ clearInterval(demoTimer); demoTimer = null; $('btnDemo').textContent = 'Demo mode'; }
+
+// ---------- game flow ----------
+function setMsg(big, sub){ $('bigmsg').textContent = big; $('submsg').textContent = sub || ''; }
+function meter(rise){ const best = Math.max(1, board[0]?.score || 100); $('meterFill').style.width = Math.min(100, 100*rise/best) + '%'; }
+function toIdle(){ state = 'idle'; stateT0 = performance.now()/1000; $('btnStart').disabled = false; $('btnSkip').style.display='none'; }
+
+function startRound(){
+  if (!source || !hasData()) return;
+  if (!['idle','ready','result'].includes(state)) return;
+  const name = $('player').value.trim() || ('Player ' + (board.length + 1));
+  round = { name, base: 0, baseSamples: [], trace: [], peak: 0, t0: 0 };
+  state = 'countdown'; stateT0 = performance.now()/1000;
+  $('btnStart').disabled = true; meter(0);
+}
+$('btnStart').onclick = startRound;
+document.addEventListener('keydown', e => { if (e.code === 'Space' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); startRound(); } });
+$('player').addEventListener('keydown', e => { if (e.key === 'Enter') startRound(); });
+$('btnSkip').onclick = toIdle;
+
+function tick(){
+  const now = performance.now()/1000, el = now - stateT0, c = cfg();
+  if (!source) {
+    setMsg('Connect the sensor', 'Chrome or Edge, USB cable to the board — or try Demo mode');
+  } else if (!hasData() && ['idle','result','cooldown'].includes(state)) {
+    $('btnStart').disabled = true;
+    setMsg('Waiting for sensor data…', 'Connected, but no readings yet — check "Board messages" (bottom right). Press RST on the board if it stays empty.');
+  } else if (state === 'idle') {
+    $('btnStart').disabled = false;
+    const warm = source === 'serial' && el < 60 ? ` · warming up (${Math.ceil(60-el)} s recommended)` : '';
+    setMsg('Ready for a challenger', 'Type a name, then press Enter, Start, or space' + warm);
+  } else if (state === 'countdown') {
+    const left = c.count - el;
+    setMsg(left > 0 ? Math.ceil(left) + '…' : 'BLOW!', 'Get close to the sensor — hold your breath for it…');
+    if (left <= 0) {
+      const s = round.baseSamples.slice(-Math.max(5, HZ));
+      round.base = s.length ? s.reduce((a,b)=>a+b,0)/s.length : (hist.at(-1)?.v || 0);
+      baseline = round.base; round.t0 = now;
+      state = 'blow'; stateT0 = now;
+    }
+  } else if (state === 'blow') {
+    setMsg('BLOW! ' + Math.max(0, c.blow - el).toFixed(1) + ' s', `${round.name} — breathe out slowly onto the sensor`);
+    if (el >= c.blow) { state = 'settle'; stateT0 = now; }
+  } else if (state === 'settle') {
+    setMsg('Measuring… ' + Math.max(0, c.settle - el).toFixed(1) + ' s', 'Stand back — the sensor is still reacting');
+    if (el >= c.settle) finishRound();
+  } else if (state === 'result') {
+    if (el > 4) { state = 'cooldown'; stateT0 = now; $('btnSkip').style.display=''; }
+  } else if (state === 'cooldown') {
+    const cur = hist.at(-1)?.v ?? baseline, over = cur - baseline;
+    const pct = lastRound.peak > 0 ? Math.max(0, Math.min(100, 100*(1 - over/lastRound.peak))) : 100;
+    setMsg('Airing out… ' + pct.toFixed(0) + '%', `Waiting for the sensor to recover (${over.toFixed(0)} counts above baseline)`);
+    if (over <= c.cool || el > c.coolMax) { baseline = null; toIdle(); }
+  }
+  requestAnimationFrame(tick); draw();
+}
+
+function verdict(score){            // score = % rise above room level
+  if (score < 8) return 'Fresh';
+  if (score < 12) return 'Just Normal';
+  if (score < 20) return 'A Little Funky';
+  if (score < 40) return 'Stinky';
+  if (score < 60) return 'Offensively Bad';
+  return 'Legendary Dragon Breath';
+}
+function finishRound(){
+  const score = round1(pctRise(round.peak, round.base));
+  const entry = { id: Date.now(), name: round.name, score, unit: 'pct', base: Math.round(round.base), peakRaw: Math.round(round.base + round.peak),
+                  when: new Date().toISOString(), trace: round.trace.map(p => [+p.t.toFixed(2), +p.v.toFixed(1)]) };
+  board.push(entry); board.sort((a,b) => b.score - a.score); save();
+  const rank = board.indexOf(entry) + 1;
+  lastRound = { ...round }; selected = entry.id;
+  setMsg(`${round.name}: ${fmtScore(score)}`, `${verdict(score)} — ${rank === 1 ? '🏆 NEW LEADER!' : 'rank #' + rank + ' of ' + board.length}`);
+  state = 'result'; stateT0 = performance.now()/1000;
+  $('player').value = ''; renderBoard();
+}
+
+// ---------- leaderboard ----------
+function renderBoard(){
+  $('board').innerHTML = board.map((e,i) => `<li data-id="${e.id}" class="${e.id===selected?'sel':''}">
+     <span class="rk">${i+1}</span><span class="nm">${esc(e.name)}<small>${new Date(e.when).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})} · ${verdict(e.score)}</small></span><span class="sc">${fmtScore(e.score)}</span></li>`).join('')
+     || '<li style="display:block;cursor:default;color:var(--muted)">No contestants yet</li>';
+  $('board').querySelectorAll('li[data-id]').forEach(li => li.onclick = () => { selected = +li.dataset.id; renderBoard(); });
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('btnClear').onclick = () => { if (confirm('Clear the whole leaderboard?')) { board = []; selected = null; save(); renderBoard(); } };
+$('btnUndo').onclick = () => { board = board.filter(e => e.id !== selected); selected = null; save(); renderBoard(); };
+$('btnCsv').onclick = () => {
+  const rows = [['rank','name','score_pct','room_level_raw','peak_raw','time']].concat(board.map((e,i) => [i+1, '"'+e.name.replace(/"/g,'""')+'"', e.score, e.base, e.peakRaw ?? '', e.when]));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')], {type:'text/csv'}));
+  a.download = 'bad_breath_leaderboard.csv'; a.click();
+};
+
+// ---------- charts (canvas) ----------
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function setup(cv){
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width*d) || cv.height !== Math.round(r.height*d)) { cv.width = Math.round(r.width*d); cv.height = Math.round(r.height*d); }
+  const g = cv.getContext('2d'); g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,r.width,r.height);
+  return { g, w: r.width, h: r.height };
+}
+function nice(lo, hi){ const span = Math.max(1, hi-lo), step = Math.pow(10, Math.floor(Math.log10(span/4))); const m = [1,2,5,10].find(k => span/(k*step) <= 6) * step; return { lo: Math.floor(lo/m)*m, hi: Math.ceil(hi/m)*m, step: m }; }
+function axes(g, w, h, P, xs, ys, xfmt){
+  g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line'); g.lineWidth = 1;
+  for (let y = ys.lo; y <= ys.hi + 1e-9; y += ys.step) {
+    const py = P.t + (1 - (y-ys.lo)/(ys.hi-ys.lo)) * (h-P.t-P.b);
+    g.beginPath(); g.moveTo(P.l, py); g.lineTo(w-P.r, py); g.stroke();
+    g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText((ys.step < 1 ? y.toFixed(1) : Math.round(y)) + (ys.unit || ''), P.l-6, py);
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let x = xs.lo; x <= xs.hi + 1e-9; x += xs.step) {
+    const px = P.l + (x-xs.lo)/(xs.hi-xs.lo) * (w-P.l-P.r); g.fillText(xfmt(x), px, h-P.b+6);
+  }
+}
+function line(g, pts, X, Y, color, width=2){ if (pts.length<2) return; g.strokeStyle = color; g.lineWidth = width; g.lineJoin='round'; g.beginPath(); pts.forEach((p,i)=> i ? g.lineTo(X(p[0]),Y(p[1])) : g.moveTo(X(p[0]),Y(p[1]))); g.stroke(); }
+
+const hover = { live: null, replay: null };
+['live','replay'].forEach(k => {
+  const cv = $(k+'Chart');
+  cv.addEventListener('mousemove', e => { const r = cv.getBoundingClientRect(); hover[k] = { x: e.clientX - r.left, y: e.clientY - r.top }; });
+  cv.addEventListener('mouseleave', () => { hover[k] = null; $(k+'Tip').style.display = 'none'; });
+});
+function tip(k, cv, x, y, html){ const t = $(k+'Tip'); t.innerHTML = html; t.style.display = 'block'; t.style.left = (cv.offsetLeft + x + 12) + 'px'; t.style.top = (cv.offsetTop + y - 10) + 'px'; }
+
+function draw(){
+  // live chart
+  { const cv = $('liveChart'), { g, w, h } = setup(cv), P = { l: 44, r: 12, t: 8, b: 22 };
+    const now = performance.now()/1000;
+    const pts = hist.map(p => [p.t - now, p.v]);
+    const vals = pts.map(p => p[1]).concat(baseline != null ? [baseline] : []);
+    const ys = nice(vals.length ? Math.min(...vals) - 5 : 0, vals.length ? Math.max(...vals) + 5 : 100);
+    const xs = { lo: -HIST_S, hi: 0, step: 10 };
+    const X = x => P.l + (x - xs.lo)/(xs.hi - xs.lo) * (w-P.l-P.r), Y = y => P.t + (1-(y-ys.lo)/(ys.hi-ys.lo)) * (h-P.t-P.b);
+    axes(g, w, h, P, xs, ys, x => x === 0 ? 'now' : x + 's');
+    if (round && ['blow','settle'].includes(state)) { g.fillStyle = 'rgba(91,141,239,.10)'; g.fillRect(X(round.t0 - now), P.t, X(0) - X(round.t0 - now), h-P.t-P.b); }
+    if (baseline != null) { g.setLineDash([5,4]); g.strokeStyle = css('--ink2'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(P.l, Y(baseline)); g.lineTo(w-P.r, Y(baseline)); g.stroke(); g.setLineDash([]); }
+    line(g, pts, X, Y, css('--s1'));
+    if (pts.length) { const p = pts.at(-1); g.fillStyle = css('--s1'); g.beginPath(); g.arc(X(p[0]), Y(p[1]), 4, 0, 7); g.fill(); }
+    if (hover.live && pts.length) {
+      const hx = hover.live.x, p = pts.reduce((a,b) => Math.abs(X(b[0])-hx) < Math.abs(X(a[0])-hx) ? b : a);
+      g.strokeStyle = css('--muted'); g.lineWidth = 1; g.beginPath(); g.moveTo(X(p[0]), P.t); g.lineTo(X(p[0]), h-P.b); g.stroke();
+      g.fillStyle = css('--s1'); g.strokeStyle = css('--panel'); g.lineWidth = 2; g.beginPath(); g.arc(X(p[0]), Y(p[1]), 5, 0, 7); g.fill(); g.stroke();
+      tip('live', cv, X(p[0]), Y(p[1]), `${p[0].toFixed(1)} s · <b>${p[1].toFixed(0)}</b>` + (baseline!=null ? ` (${(p[1]-baseline>=0?'+':'')}${(p[1]-baseline).toFixed(0)}, ${fmtScore(pctRise(p[1]-baseline, baseline))} vs room level)` : ''));
+    }
+  }
+  // replay chart: current/selected round vs leader, rise above baseline
+  { const cv = $('replayChart'), { g, w, h } = setup(cv), P = { l: 44, r: 12, t: 8, b: 22 };
+    const series = [];
+    let cur = null;
+    if (round && ['blow','settle'].includes(state)) cur = { name: round.name + ' (live)', pts: round.trace.map(p => [p.t, p.v]) };
+    else { const e = board.find(e => e.id === selected); if (e) cur = { name: e.name, pts: e.trace, id: e.id }; }
+    const leader = board[0];
+    if (leader && (!cur || cur.id !== leader.id)) series.push({ name: '🏆 ' + leader.name + ' (leader)', pts: leader.trace, color: css('--s2') });
+    if (cur) series.push({ name: cur.name, pts: cur.pts, color: css('--s1') });
+    $('replayLegend').innerHTML = series.map(s => `<span><span class="sw" style="background:${s.color}"></span>${esc(s.name)}</span>`).join('');
+    $('replayTitle').textContent = 'Round replay — % above room level';
+    const c = cfg(), xmax = Math.max(c.blow + c.settle, ...series.flatMap(s => s.pts.map(p => p[0])));
+    const all = series.flatMap(s => s.pts.map(p => p[1]));
+    const ys = nice(Math.min(0, ...all), Math.max(10, ...all) * 1.08); ys.unit = '%'; const xs = { lo: 0, hi: Math.ceil(xmax), step: Math.ceil(xmax) > 12 ? 2 : 1 };
+    const X = x => P.l + (x - xs.lo)/(xs.hi - xs.lo) * (w-P.l-P.r), Y = y => P.t + (1-(y-ys.lo)/(ys.hi-ys.lo)) * (h-P.t-P.b);
+    axes(g, w, h, P, xs, ys, x => x + 's');
+    g.fillStyle = 'rgba(91,141,239,.08)'; g.fillRect(X(0), P.t, X(c.blow) - X(0), h-P.t-P.b);
+    g.fillStyle = css('--muted'); g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText('blow window', X(0) + 6, P.t + 4);
+    if (!series.length) { g.fillStyle = css('--muted'); g.textAlign='center'; g.textBaseline='middle'; g.font = '14px system-ui'; g.fillText('Rounds will show up here', w/2, h/2); }
+    series.forEach(s => {
+      line(g, s.pts, X, Y, s.color);
+      if (s.pts.length) { const pk = s.pts.reduce((a,b) => b[1] > a[1] ? b : a);
+        g.fillStyle = s.color; g.strokeStyle = css('--panel'); g.lineWidth = 2; g.beginPath(); g.arc(X(pk[0]), Y(pk[1]), 5, 0, 7); g.fill(); g.stroke();
+        g.fillStyle = css('--ink'); g.font = '12px system-ui'; g.textBaseline = 'bottom'; const lbl = 'peak ' + fmtScore(pk[1]); const fits = X(pk[0]) + 7 + g.measureText(lbl).width <= w - P.r; g.textAlign = fits ? 'left' : 'right'; g.fillText(lbl, X(pk[0]) + (fits ? 7 : -7), Y(pk[1]) - 3); }
+    });
+    if (hover.replay && series.length) {
+      const hx = hover.replay.x, t = xs.lo + (hx - P.l)/(w-P.l-P.r) * (xs.hi - xs.lo);
+      if (t >= 0 && t <= xs.hi) {
+        g.strokeStyle = css('--muted'); g.lineWidth = 1; g.beginPath(); g.moveTo(X(t), P.t); g.lineTo(X(t), h-P.b); g.stroke();
+        const rows = series.map(s => { if (!s.pts.length) return ''; const p = s.pts.reduce((a,b) => Math.abs(b[0]-t) < Math.abs(a[0]-t) ? b : a);
+          return `<span class="sw" style="background:${s.color}"></span>${esc(s.name)}: <b>${fmtScore(p[1])}</b>`; });
+        tip('replay', cv, X(t), hover.replay.y, `${t.toFixed(1)} s<br>` + rows.join('<br>'));
+      }
+    }
+  }
+}
+
+renderBoard();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
