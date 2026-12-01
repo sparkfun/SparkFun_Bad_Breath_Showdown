@@ -34,7 +34,6 @@ arduino/BadBreath/BadBreath.ino  Arduino firmware
 micropython/main.py              MicroPython firmware
 micropython/gm512b.py            Small GM-512B driver used by main.py
 micropython/qwiic_i2c/           SparkFun's Qwiic I2C package (https://github.com/sparkfun/qwiic_i2c_py)
-
 ```
 
 ## 1. Load the firmware
