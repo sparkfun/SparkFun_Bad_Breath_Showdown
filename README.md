@@ -3,7 +3,8 @@
 A party game built on the **SparkFun Bad Breath Gas Sensor (GM-512B)**. Contestants eat something smelly, breathe on the sensor, and a laptop shows a live graph, their score, and a leaderboard. Stinkiest breath wins.
 
 [![Watch the video](https://img.youtube.com/vi/USJFEcYw_DY/hqdefault.jpg)](https://www.youtube.com/watch?v=USJFEcYw_DY)
-[Blog post](https://learn.sparkfun.com/tutorials/the-science-of-bad-breath)
+
+Read the tutorial: [The Science of Bad Breath](https://learn.sparkfun.com/tutorials/the-science-of-bad-breath)
 ## How it works
 
 ```
